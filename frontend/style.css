@@ -368,6 +368,31 @@ button {
     margin: 0 auto;
 }
 
+.demo-login-btn {
+    margin-top: 14px;
+    padding: 11px 18px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--primary);
+    color: #fff;
+    font-weight: 700;
+}
+
+.demo-login-btn:hover:not(:disabled) {
+    filter: brightness(0.95);
+}
+
+.demo-login-btn:disabled {
+    cursor: wait;
+    opacity: 0.7;
+}
+
+.demo-login-status {
+    min-height: 18px;
+    margin: 6px 0 0 !important;
+    font-size: 12px !important;
+}
+
 .suggestion-list {
     display: flex;
     justify-content: center;

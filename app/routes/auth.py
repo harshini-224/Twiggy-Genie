@@ -1,7 +1,11 @@
 
+import os
+import time
+from collections import deque
+from threading import Lock
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -20,6 +24,41 @@ router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
 security = HTTPBearer()
 
+_DEMO_LOGIN_WINDOW_SECONDS = 60
+_DEMO_LOGIN_MAX_REQUESTS = 5
+_demo_login_attempts: dict[str, deque[float]] = {}
+_demo_login_lock = Lock()
+
+
+def is_demo_login_enabled() -> bool:
+    """Demo login is opt-in and fails closed for unset or invalid values."""
+    return (os.getenv("DEMO_LOGIN_ENABLED") or "").strip().lower() == "true"
+
+
+def enforce_demo_login_rate_limit(client_host: str) -> None:
+    """Allow at most five demo account creations per client per minute."""
+    now = time.monotonic()
+    cutoff = now - _DEMO_LOGIN_WINDOW_SECONDS
+    with _demo_login_lock:
+        attempts = _demo_login_attempts.setdefault(client_host, deque())
+        while attempts and attempts[0] <= cutoff:
+            attempts.popleft()
+        if len(attempts) >= _DEMO_LOGIN_MAX_REQUESTS:
+            retry_after = max(1, int(_DEMO_LOGIN_WINDOW_SECONDS - (now - attempts[0])))
+            raise HTTPException(
+                status_code=429,
+                detail="Demo login rate limit reached. Please try again shortly.",
+                headers={"Retry-After": str(retry_after)},
+            )
+        attempts.append(now)
+
+        # Expire other clients too so the address map stays bounded over time.
+        for host, queue in list(_demo_login_attempts.items()):
+            while queue and queue[0] <= cutoff:
+                queue.popleft()
+            if not queue:
+                _demo_login_attempts.pop(host, None)
+
 
 def get_db():
     db = SessionLocal()
@@ -27,6 +66,15 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+def get_demo_db(request: Request):
+    """Gate demo session creation before opening a database connection."""
+    if not is_demo_login_enabled():
+        raise HTTPException(status_code=404, detail="Demo login is disabled.")
+    client_host = request.client.host if request.client else "unknown"
+    enforce_demo_login_rate_limit(client_host)
+    yield from get_db()
 
 
 class SignupRequest(BaseModel):
@@ -142,6 +190,33 @@ def login(data: LoginRequest, db: Session = Depends(get_db)):
         "access_token": token,
         "token_type": "bearer",
         "expires_at": expires_at
+    }
+
+
+@router.post("/demo")
+def demo_login(db: Session = Depends(get_demo_db)):
+    user_id = str(uuid4())
+    user = User(
+        id=user_id,
+        name="Twiggy Demo User",
+        email=f"demo-{user_id}@twiggy.local",
+        password_hash=hash_password(str(uuid4())),
+        city="Hyderabad",
+        address=None,
+        diet="veg",
+        allergens=["peanut"],
+        budget=500,
+    )
+    db.add(user)
+    db.flush()
+
+    token, expires_at = issue_token(db, user)
+    return {
+        "message": "Demo login successful",
+        "user_id": user_id,
+        "access_token": token,
+        "token_type": "bearer",
+        "expires_at": expires_at,
     }
 
 

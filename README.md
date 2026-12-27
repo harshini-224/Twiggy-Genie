@@ -464,6 +464,7 @@ Copy [.env.example](.env.example) to `.env` for local development. `.env` and ot
 | `LLM_MODEL` | No | `llama-3.3-70b-versatile` | Groq model name (e.g., `openai/gpt-oss-120b`) |
 | `GROQ_API_KEY` | Yes (live Groq) | — | `<your-groq-api-key>` |
 | `CORS_ORIGINS` | No | `http://127.0.0.1:5500,http://localhost:5500` | Comma-separated browser origins allowed to call the API. Set the exact Render Static Site origin(s) in production; do not include paths. |
+| `DEMO_LOGIN_ENABLED` | No | `false` | Set exactly to `true` to enable the public demo-login button. Unset or any other value disables it. Each login creates an isolated demo user and issues a regular 24-hour bearer token. |
 | `LLM_FALLBACK_PROVIDER` | No | `ollama` | Fallback provider on rate limit / `413` |
 | `OLLAMA_BASE_URL` | No | `http://localhost:11434` | Local Ollama server base URL |
 | `OLLAMA_MODEL` | No | `qwen2.5:3b` | Local Ollama fallback model |
@@ -497,6 +498,10 @@ docker run --rm -p 10000:10000 --env-file .env -e PORT=10000 twiggy-genie:local
 The root `Dockerfile` uses `python:3.11-slim`, installs only `requirements.txt`, copies `app/` and `datasets/`, runs as a non-root user, and starts `uvicorn app.main:app`. It uses Render's `PORT` environment variable and falls back to `10000` locally. `.dockerignore` excludes `.env*`, virtual environments, Git metadata, caches, and evaluation reports. The image does not initialize PostgreSQL or import datasets.
 
 For Render, create a **Docker Web Service** from the repository root and a separate **Static Site** with `frontend/` as its publish directory. Configure `DATABASE_URL`, `GROQ_API_KEY`, `LLM_PROVIDER=groq`, `APP_ENV=production`, and `CORS_ORIGINS=https://<your-static-site>.onrender.com` as backend environment variables. Replace the placeholder with the exact Static Site origin shown by Render; for multiple frontend origins, separate them with commas. CORS credentials remain enabled, so wildcard origins are rejected. In `frontend/config.js`, replace the local `API_BASE_URL` with `https://<your-backend>.onrender.com` before deploying the Static Site. Replace both placeholders with the actual Render URLs after the services exist. Do not put credentials in the frontend config. Keep `ENABLE_EVAL_ENDPOINT` false/unset in production (the code disables it for `APP_ENV=production` regardless). Render supplies `PORT` to the backend.
+
+### Evaluator demo access
+
+To let evaluators start from the public frontend, set `DEMO_LOGIN_ENABLED=true` in the Render backend environment. The **Continue as Demo User** button calls `POST /api/auth/demo`; the backend creates a fresh isolated user, issues a standard bearer token, and stores only its hash. The profile is vegetarian in Hyderabad, has peanut listed as an allergen, and has a ₹500 budget. The token expires after 24 hours and the frontend keeps it in `sessionStorage` for the current browser tab. Demo login is limited to five requests per client per minute per backend process. Unset `DEMO_LOGIN_ENABLED` or set it to `false` to disable the button's endpoint. This does not enable `POST /api/eval/token`, which remains unavailable in production.
 
 After creating the hosted PostgreSQL instance and setting its connection string, run `python -m app.database.init_db` once using the configured backend environment, then review the seed importer warning above before running `python scripts/import_dataset.py` against that database. Dataset import is a separate operator action, not a build or startup step.
 

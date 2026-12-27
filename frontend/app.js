@@ -719,6 +719,45 @@ function changeAccessToken() {
     updateSessionBadge();
 }
 
+async function continueAsDemoUser() {
+    const button = document.getElementById("demo-login-btn");
+    const status = document.getElementById("demo-login-status");
+    if (!button || button.disabled) return;
+
+    button.disabled = true;
+    button.textContent = "Connecting...";
+    if (status) status.textContent = "Creating a secure demo session...";
+
+    try {
+        const response = await fetch(`${API_BASE}/api/auth/demo`, { method: "POST" });
+        const data = await response.json().catch(() => null);
+        if (!response.ok) {
+            const detail = typeof data?.detail === "string" ? data.detail : `Demo login failed (HTTP ${response.status}).`;
+            throw new Error(detail);
+        }
+        if (typeof data?.access_token !== "string" || !data.access_token.trim()) {
+            throw new Error("The server did not return a demo access token.");
+        }
+
+        sessionStorage.setItem("twiggy_token", data.access_token);
+        accessToken = data.access_token;
+        newChat();
+        updateSessionBadge();
+        updateCart({ items: [], item_count: 0, total: 0, budget: 500, remaining_budget: 500 });
+        document.getElementById("welcome-section").style.display = "none";
+        addMessage("You're connected as a demo user. Ask Genie to find food, check your cart, or explore the menu.", "assistant");
+        if (status) status.textContent = "Demo session ready.";
+        inputElement.focus();
+    } catch (error) {
+        const message = error instanceof Error ? error.message : "Could not start a demo session. Please try again.";
+        if (status) status.textContent = message;
+        addMessage(`Demo login failed: ${message}`, "assistant", { isError: true });
+    } finally {
+        button.disabled = false;
+        button.textContent = "Continue as Demo User";
+    }
+}
+
 // ==================================================
 // STRUCTURED ERROR PARSING (never shows [object Object])
 // ==================================================
