@@ -1,4 +1,4 @@
-const API_BASE = "http://127.0.0.1:8000";
+const API_BASE = String(globalThis.TWIGGY_CONFIG?.API_BASE_URL || "").replace(/\/+$/, "");
 
 let accessToken = sessionStorage.getItem("twiggy_token") || "";
 let conversationHistory = [];

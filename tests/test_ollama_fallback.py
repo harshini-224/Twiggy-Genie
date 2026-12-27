@@ -183,7 +183,7 @@ class TestOllamaFallback(unittest.TestCase):
         self.assertEqual(out["usage"]["by_provider"]["ollama"]["api_cost_inr"], 0.0)
 
     def test_both_providers_unavailable_returns_friendly_error(self):
-        fake_key = "gsk_shouldneverleak12345"
+        fake_key = "synthetic-test-credential-not-a-real-key"
         with (
             patch.dict(os.environ, {"GROQ_API_KEY": fake_key, "LLM_PROVIDER": "groq", "LLM_FALLBACK_PROVIDER": "ollama"}),
             patch.object(llm_client, "_execute_groq_call", side_effect=_make_rate_limit_error("RPD", True)),

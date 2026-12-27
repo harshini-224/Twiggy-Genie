@@ -1,5 +1,6 @@
 
 from contextlib import asynccontextmanager
+import os
 from fastapi import FastAPI
 
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,6 +12,27 @@ from app.routes.eval import router as eval_router
 from app.routes import agent
 
 from app.mcp_server import mcp, get_mcp_app
+
+
+DEFAULT_CORS_ORIGINS = (
+    "http://127.0.0.1:5500",
+    "http://localhost:5500",
+)
+
+
+def parse_cors_origins(value: str | None) -> list[str]:
+    """Return explicit CORS origins, or localhost defaults when unset."""
+    if value is None:
+        return list(DEFAULT_CORS_ORIGINS)
+
+    origins = [origin.strip().rstrip("/") for origin in value.split(",") if origin.strip()]
+    if "*" in origins:
+        raise ValueError("CORS_ORIGINS cannot contain '*' while credentials are enabled")
+    return origins
+
+
+def configured_cors_origins() -> list[str]:
+    return parse_cors_origins(os.getenv("CORS_ORIGINS"))
 
 
 @asynccontextmanager
@@ -28,10 +50,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://127.0.0.1:5500",
-        "http://localhost:5500"
-    ],
+    allow_origins=configured_cors_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

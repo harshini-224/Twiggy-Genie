@@ -18,6 +18,17 @@ Twiggy Genie pairs a conversational LLM agent with an authoritative PostgreSQL-b
 - Safe, isolated, auditable order confirmation and replay-proof placement.
 - Clear separation between **deterministic offline guardrail testing** and **live LLM end-to-end evaluation**.
 
+### Feature status
+
+| Feature | Status | Evidence / current boundary |
+| :--- | :--- | :--- |
+| FastAPI authentication, restaurant/menu, cart, preview, order, and cancellation APIs | Implemented and tested | Existing route modules and automated tests; contracts are listed in Section 5. |
+| Eight authenticated MCP commerce tools | Implemented and tested | FastMCP Streamable HTTP server; tool names are listed in Section 6. |
+| Groq chat with optional Ollama fallback | Implemented and tested | Provider unit tests cover failover and tool-call parsing. A full live 40-scenario run has not passed; see Sections 18–19. |
+| Dietary, allergen, price, budget, replay, and ownership guardrails | Implemented and tested | Backend validation and regression suite. |
+| Order lifecycle progression | Partially implemented | Lifecycle is stored and tracked; next state advances only through the authenticated simulator endpoint. It does not advance automatically. |
+| Render backend and separate Static Site | Configuration documented; not live-verified | Docker image build and hosted URL still require manual deployment verification. Supply production origins through `frontend/config.js` and `CORS_ORIGINS` when deploying. |
+
 ---
 
 ## 2. System Architecture and Component Responsibilities
@@ -282,9 +293,16 @@ The FastMCP server (`Twiggy Genie`, [app/mcp_server.py](file:///C:/Users/Harshin
 
 ---
 
-## 8. Genie Agent Workflow and Groq Integration
+## 8. AI Usage Log: Groq, Ollama, and MCP
 
 Implemented in [app/services/genie_agent.py](file:///C:/Users/Harshini/Downloads/Twiggy_Genie/app/services/genie_agent.py) and [app/services/llm_client.py](file:///C:/Users/Harshini/Downloads/Twiggy_Genie/app/services/llm_client.py):
+
+| Component | Where it is used | AI-assisted behavior / boundary |
+| :--- | :--- | :--- |
+| Groq | `app/services/llm_client.py`, called by `run_agent()` | Interprets natural-language food and order requests, selects tools, and drafts conversational replies. Backend tool results and Python guardrails remain authoritative. |
+| Ollama | `app/services/llm_client.py`, optional fallback | Handles provider failover and local tool-call parsing when configured. It does not own prices, authentication, order status, or confirmation state. |
+| MCP | `app/mcp_server.py`, mounted by `app/main.py` over Streamable HTTP | Exposes the eight authenticated commerce tools. It reads and mutates PostgreSQL state; it is not an LLM. |
+| Deterministic agent code | `app/services/genie_agent.py` | Applies order confirmations and tracking formatting from backend results, validates tool arguments, and prevents model text from overriding authoritative results. |
 
 1. **Context setup:** clears per-user cached search/menu context on brand-new conversations; extracts explicit city overrides and session allergens (e.g., `badam → tree_nut`, `nuts → peanut + tree_nut`, `paneer/milk → dairy`, `soybeans → soy`).
 2. **Deterministic high-value confirmation router (before any LLM call):** checks whether the immediately preceding assistant message holds a confirmation reference and routes high-value confirmations deterministically (see Section 11).
@@ -407,7 +425,8 @@ python -m venv .venv
 # 3. Install pinned dependencies
 pip install -r requirements.txt
 
-# 4. Create .env with your local values (see Section 15)
+# 4. Copy the safe template, then replace placeholders with local values
+Copy-Item .env.example .env
 
 # 5. Create PostgreSQL database (example using psql)
 psql -U postgres -c "CREATE DATABASE twiggy_db;"
@@ -423,6 +442,8 @@ python scripts/import_dataset.py
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
+`python -m app.database.init_db` creates tables and applies the existing order-preview stage migration. **Important:** `scripts/import_dataset.py` deletes existing `dishes` and `restaurants` rows before loading the bundled seed data. Run it only against a new or dedicated dataset database; do not run it against a database containing production restaurant or dish records. Neither command runs during Docker image build or application startup.
+
 Optional MCP client smoke test:
 
 ```powershell
@@ -434,7 +455,7 @@ python scripts/test_mcp.py
 
 ## 15. Environment Variable Configuration
 
-Create a `.env` file in the project root (ignored by `.gitignore`). Use placeholders only — never commit real keys or passwords.
+Copy [.env.example](.env.example) to `.env` for local development. `.env` and other `.env.*` files are ignored by Git and Docker. The example contains placeholders only; replace them locally and never commit credentials.
 
 | Variable | Required | Default | Description |
 | :--- | :---: | :--- | :--- |
@@ -442,6 +463,7 @@ Create a `.env` file in the project root (ignored by `.gitignore`). Use placehol
 | `LLM_PROVIDER` | No | `groq` | Primary LLM provider (`groq`) |
 | `LLM_MODEL` | No | `llama-3.3-70b-versatile` | Groq model name (e.g., `openai/gpt-oss-120b`) |
 | `GROQ_API_KEY` | Yes (live Groq) | — | `<your-groq-api-key>` |
+| `CORS_ORIGINS` | No | `http://127.0.0.1:5500,http://localhost:5500` | Comma-separated browser origins allowed to call the API. Set the exact Render Static Site origin(s) in production; do not include paths. |
 | `LLM_FALLBACK_PROVIDER` | No | `ollama` | Fallback provider on rate limit / `413` |
 | `OLLAMA_BASE_URL` | No | `http://localhost:11434` | Local Ollama server base URL |
 | `OLLAMA_MODEL` | No | `qwen2.5:3b` | Local Ollama fallback model |
@@ -456,13 +478,33 @@ Create a `.env` file in the project root (ignored by `.gitignore`). Use placehol
 | `APP_ENV` (or `ENVIRONMENT`) | No | `development` | Runtime environment name. `production`/`prod` **always** disables `POST /api/eval/token` (`404`). Local/dev/test/eval names (`development`, `dev`, `local`, `test`, `testing`, `eval`, `evaluation`) allow it by default. All other values (e.g., `staging`) fail closed unless `ENABLE_EVAL_ENDPOINT=true`. |
 | `ENABLE_EVAL_ENDPOINT` | No | Unset (policy-based) | Explicit toggle (`true`/`1`/`yes`/`on` or `false`/`0`/`no`/`off`) for `POST /api/eval/token` in non-production environments. Ignored in `production`/`prod` (always disabled). Unrecognized values fail closed (`404`). |
 | `TWIGGY_TOKEN` | No | — | Bearer token read by `scripts/test_mcp.py` |
+| `PORT` | Render-managed | `10000` fallback | Render assigns this at runtime; the Docker command binds Uvicorn to it. |
 
 **Evaluation endpoint policy:**
 - **Local / evaluation:** Set `APP_ENV=development` (default) or `APP_ENV=eval` (optionally `ENABLE_EVAL_ENDPOINT=true`).
 - **Production:** Set `APP_ENV=production` (or `ENVIRONMENT=production`). `POST /api/eval/token` returns HTTP `404` and opens no DB session — even if `ENABLE_EVAL_ENDPOINT=true` is mistakenly set.
 - **Do not expose publicly:** Never deploy with the evaluation endpoint enabled on a public internet-facing host.
 
-Example `.env`:
+### Docker and Render deployment
+
+Build and run the backend image locally after configuring `.env`:
+
+```powershell
+docker build -t twiggy-genie:local .
+docker run --rm -p 10000:10000 --env-file .env -e PORT=10000 twiggy-genie:local
+```
+
+The root `Dockerfile` uses `python:3.11-slim`, installs only `requirements.txt`, copies `app/` and `datasets/`, runs as a non-root user, and starts `uvicorn app.main:app`. It uses Render's `PORT` environment variable and falls back to `10000` locally. `.dockerignore` excludes `.env*`, virtual environments, Git metadata, caches, and evaluation reports. The image does not initialize PostgreSQL or import datasets.
+
+For Render, create a **Docker Web Service** from the repository root and a separate **Static Site** with `frontend/` as its publish directory. Configure `DATABASE_URL`, `GROQ_API_KEY`, `LLM_PROVIDER=groq`, `APP_ENV=production`, and `CORS_ORIGINS=https://<your-static-site>.onrender.com` as backend environment variables. Replace the placeholder with the exact Static Site origin shown by Render; for multiple frontend origins, separate them with commas. CORS credentials remain enabled, so wildcard origins are rejected. In `frontend/config.js`, replace the local `API_BASE_URL` with `https://<your-backend>.onrender.com` before deploying the Static Site. Replace both placeholders with the actual Render URLs after the services exist. Do not put credentials in the frontend config. Keep `ENABLE_EVAL_ENDPOINT` false/unset in production (the code disables it for `APP_ENV=production` regardless). Render supplies `PORT` to the backend.
+
+After creating the hosted PostgreSQL instance and setting its connection string, run `python -m app.database.init_db` once using the configured backend environment, then review the seed importer warning above before running `python scripts/import_dataset.py` against that database. Dataset import is a separate operator action, not a build or startup step.
+
+The frontend reads its API origin from `frontend/config.js`; the checked-in value is the localhost development default. Update it to the actual backend origin for the Render Static Site build. The backend reads `CORS_ORIGINS` at startup and uses localhost origins only when the variable is unset. Ollama defaults to `http://localhost:11434`; a Render container has no local Ollama service, so provide a reachable Ollama URL or disable/configure fallback for the hosted deployment. No hosted URL has been deployed or tested.
+
+Example `.env` values are in `.env.example`; use real credentials only in your local ignored `.env` or Render's environment-variable settings.
+
+<!-- The old inline example below is retained as a command reference for optional local LLM settings. -->
 
 ```env
 DATABASE_URL=postgresql+psycopg2://<db_user>:<db_password>@localhost:5432/twiggy_db
