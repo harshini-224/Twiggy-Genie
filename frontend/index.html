@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Twiggy Genie | AI Food Ordering</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div class="app-container">
+
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="brand">
+                <div class="brand-badge">🍽️</div>
+                <div>
+                    <h2>Twiggy Genie</h2>
+                    <span class="brand-tagline">AI Food Buddy</span>
+                </div>
+            </div>
+
+            <button class="new-chat-btn" onclick="newChat()">
+                <span>+</span> New Chat
+            </button>
+
+            <div class="sidebar-section">
+                <p class="section-label">SESSION</p>
+                <div class="account-card">
+                    <div class="avatar">G</div>
+                    <div class="account-info">
+                        <strong id="account-status">Ready to order</strong>
+                        <small id="account-subtitle">Bearer token session</small>
+                    </div>
+                </div>
+                <button class="token-btn" onclick="changeAccessToken()">
+                    🔑 Set / Change Token
+                </button>
+            </div>
+
+            <div class="sidebar-section tips-section">
+                <p class="section-label">TRY ASKING</p>
+                <button class="sidebar-prompt" onclick="sendSuggestion('I want something sweet under ₹300')">
+                    🍰 Sweets under ₹300
+                </button>
+                <button class="sidebar-prompt" onclick="sendSuggestion('Find vegetarian food in Chennai under ₹350')">
+                    🍛 Veg food in Chennai
+                </button>
+                <button class="sidebar-prompt" onclick="sendSuggestion('Spicy dinner without peanuts or dairy')">
+                    🌶️ Nut &amp; dairy-aware dinner
+                </button>
+            </div>
+
+            <div class="sidebar-footer">
+                <span>✨ Powered by Groq + MCP</span>
+                <small>Always previews before ordering</small>
+            </div>
+        </aside>
+
+        <!-- Main Chat -->
+        <main class="main-content">
+
+            <header class="topbar">
+                <div class="topbar-left">
+                    <div class="genie-avatar-sm">✨</div>
+                    <div>
+                        <h3>Genie Assistant</h3>
+                        <span class="online-status">
+                            <span class="status-dot"></span>
+                            Online &middot; Safety guardrails active
+                        </span>
+                    </div>
+                </div>
+
+                <div class="topbar-actions">
+                    <button class="mobile-new-chat" onclick="newChat()" title="New Chat" aria-label="New Chat">
+                        +
+                    </button>
+                    <button class="cart-toggle" onclick="toggleCart()">
+                        🛒 <span class="cart-label">Cart</span> <span id="cart-count">0</span>
+                    </button>
+                </div>
+            </header>
+
+            <section class="chat-area" id="chat-area">
+
+                <div class="welcome-section" id="welcome-section">
+                    <div class="welcome-icon">✨</div>
+                    <h1>What are you craving today?</h1>
+                    <p>
+                        Tell Genie your mood, budget, city, or allergies — I'll check live menus,
+                        keep things safe, and always ask before placing an order.
+                    </p>
+
+                    <div class="suggestion-list">
+                        <button onclick="sendSuggestion('I want something sweet under ₹300')">
+                            🍰 Sweet under ₹300
+                        </button>
+                        <button onclick="sendSuggestion('Find restaurants in Chennai')">
+                            🍴 Explore Chennai
+                        </button>
+                        <button onclick="sendSuggestion('Show me South Indian food in Bengaluru')">
+                            🥞 South Indian
+                        </button>
+                        <button onclick="sendSuggestion('Show my cart')">
+                            🛒 View my cart
+                        </button>
+                    </div>
+                </div>
+
+                <div id="messages" class="messages-list"></div>
+
+            </section>
+
+            <div class="chat-input-container">
+                <div class="chat-input-box">
+                    <input
+                        type="text"
+                        id="message-input"
+                        placeholder="Craving biryani, dosa, something sweet... just ask!"
+                        autocomplete="off"
+                        onkeydown="handleKeyPress(event)"
+                    >
+                    <button id="send-btn" onclick="sendMessage()" aria-label="Send message">
+                        ➤
+                    </button>
+                </div>
+                <p class="input-note">
+                    🛡️ Genie respects your diet, allergies &amp; budget &middot; Extra confirmation above ₹2,000
+                </p>
+            </div>
+
+        </main>
+
+        <div class="cart-backdrop" id="cart-backdrop" onclick="toggleCart()"></div>
+
+        <!-- Cart Panel -->
+        <aside class="cart-panel" id="cart-panel">
+
+            <div class="cart-header">
+                <div>
+                    <h3>Your Cart</h3>
+                    <small id="cart-subtitle">0 items</small>
+                </div>
+                <button onclick="toggleCart()" class="close-cart" aria-label="Close cart">×</button>
+            </div>
+
+            <div id="cart-items" class="cart-items">
+                <div class="empty-cart">
+                    <span>🛒</span>
+                    <h4>Your cart is empty</h4>
+                    <p>Ask Genie to find something delicious and add it to your cart.</p>
+                </div>
+            </div>
+
+            <div class="cart-summary">
+                <div class="summary-row">
+                    <span>Subtotal</span>
+                    <strong id="cart-total">₹0</strong>
+                </div>
+                <div class="summary-row budget-row">
+                    <span>Your budget</span>
+                    <strong id="cart-budget">₹500</strong>
+                </div>
+                <div class="summary-row">
+                    <span>Remaining</span>
+                    <strong id="cart-remaining">₹500</strong>
+                </div>
+            </div>
+
+        </aside>
+
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
